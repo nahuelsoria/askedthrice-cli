@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { describeFailure, parseArgs, run } from "../src/cli.js";
-import { ApiError } from "../src/api.js";
+import { ApiError, request } from "../src/api.js";
 
 // Ningun test toca la API de verdad: cada medicion gasta plata en tres
 // proveedores, asi que una suite que llamara a prod costaria dinero cada vez
@@ -236,6 +236,35 @@ describe("errores", () => {
   it("un comando inventado nombra los que existen", async () => {
     const error = await run(["medir"], { fetchImpl: fakeFetch() }).catch((e) => e);
     expect(error.message).toContain("--help");
+  });
+
+  // Un servidor que manda los headers enseguida y despues gotea el cuerpo
+  // dejaba el comando colgado, porque el timeout se cancelaba antes de leer.
+  // El abort tiene que seguir vivo durante toda la lectura del body.
+  it("un cuerpo que tarda mas que el timeout se corta durante la lectura", async () => {
+    const fetchImpl = async (_url, init) => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      text: () =>
+        new Promise((resolve, reject) => {
+          const timer = setTimeout(() => resolve(JSON.stringify({ ok: true })), 1000);
+          init.signal.addEventListener(
+            "abort",
+            () => {
+              clearTimeout(timer);
+              const error = new Error("The operation was aborted");
+              error.name = "AbortError";
+              reject(error);
+            },
+            { once: true },
+          );
+        }),
+    });
+
+    const error = await request("/api/check", { method: "POST", body: { brand: "Acme" }, timeoutMs: 50, fetchImpl }).catch((e) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.code).toBe("timeout");
   });
 });
 

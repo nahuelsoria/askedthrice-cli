@@ -35,6 +35,14 @@ function readRetryAfter(response) {
   return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
 }
 
+function timeoutError(timeoutMs) {
+  return new ApiError({
+    message: `The request took longer than ${Math.round(timeoutMs / 1000)}s and was cancelled.`,
+    code: "timeout",
+    hint: "A measurement asks the models live, so it is slow by nature. Raise the limit with --timeout, or run it again.",
+  });
+}
+
 /**
  * Una request contra la API. El cuerpo de error de la API es JSON SIEMPRE, hasta
  * en un 404 de un path que no existe, asi que se parsea y se convierte en
@@ -61,11 +69,7 @@ export async function request(path, { baseUrl = DEFAULT_BASE_URL, method = "GET"
   } catch (error) {
     clearTimeout(timer);
     if (error?.name === "AbortError") {
-      throw new ApiError({
-        message: `The request took longer than ${Math.round(timeoutMs / 1000)}s and was cancelled.`,
-        code: "timeout",
-        hint: "A measurement asks the models live, so it is slow by nature. Raise the limit with --timeout, or run it again.",
-      });
+      throw timeoutError(timeoutMs);
     }
     throw new ApiError({
       message: `Could not reach ${baseUrl}: ${error?.message ?? "network error"}.`,
@@ -73,9 +77,20 @@ export async function request(path, { baseUrl = DEFAULT_BASE_URL, method = "GET"
       hint: "Check your connection. If askedthrice.com opens in a browser, this is not the site being down.",
     });
   }
-  clearTimeout(timer);
 
-  const text = await response.text();
+  // El timer queda vivo mientras se lee el cuerpo: si el servidor manda los
+  // headers y gotea el body, el abort tiene que seguir cortando la lectura.
+  let text;
+  try {
+    text = await response.text();
+  } catch (error) {
+    clearTimeout(timer);
+    if (error?.name === "AbortError") {
+      throw timeoutError(timeoutMs);
+    }
+    throw error;
+  }
+  clearTimeout(timer);
   let payload = null;
   try {
     payload = text ? JSON.parse(text) : null;
