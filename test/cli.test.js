@@ -204,6 +204,35 @@ describe("errores", () => {
     expect(describeFailure(error)).toContain("without a JSON body");
   });
 
+  // Lo que contesta el backend desde el 29/10/2026 (src/lib/free-tools.ts del
+  // repo del sitio). El CLI no lo traduce: imprime el mensaje y el hint de la
+  // API, que ya nombran el retiro y el escaneo pago, y sale con error.
+  it.each([
+    ["check", ["check", "Acme"]],
+    ["repeat", ["repeat", "best CRM"]],
+    ["audit", ["audit", "Acme", "--website", "acme.com", "--category", "CRM"]],
+  ])("%s contra el endpoint cerrado (410) dice que se retiro", async (_nombre, argv) => {
+    const fetchImpl = fakeFetch({
+      status: 410,
+      body: {
+        error: "Free measurements are closed. Scan your site at askedthrice.com.",
+        code: "gone",
+        hint: "The free tools were retired on 2026-10-29. The paid scan is POST /api/scan with a signed-in account and a credit.",
+        docs: "https://askedthrice.com/developers",
+      },
+    });
+
+    const error = await run(argv, { fetchImpl }).catch((e) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error.status).toBe(410);
+    expect(error.code).toBe("gone");
+
+    const mensaje = describeFailure(error);
+    expect(mensaje).toContain("Free measurements are closed");
+    expect(mensaje).toContain("retired on 2026-10-29");
+    expect(mensaje).not.toContain("Wait about");
+  });
+
   it("un comando inventado nombra los que existen", async () => {
     const error = await run(["medir"], { fetchImpl: fakeFetch() }).catch((e) => e);
     expect(error.message).toContain("--help");
@@ -215,10 +244,36 @@ describe("ayuda y version", () => {
     expect(await run([], { fetchImpl: fakeFetch() })).toContain("askedthrice check");
   });
 
-  it("la ayuda nombra la spec y los limites", async () => {
+  // Las herramientas gratis se cerraron el 29/10/2026. La ayuda es lo primero
+  // que lee una persona o un agente: tiene que decir que el CLI esta retirado
+  // y no prometer nada gratis ni limites de un tier que ya no existe.
+  it("la ayuda dice que el CLI esta retirado y a donde ir", async () => {
     const ayuda = await run(["--help"], { fetchImpl: fakeFetch() });
-    expect(ayuda).toContain("https://askedthrice.com/openapi.json");
-    expect(ayuda).toContain("429");
+    expect(ayuda.split("\n")[0]).toContain("RETIRED");
+    expect(ayuda).toContain("2026-10-29");
+    expect(ayuda).toContain("410");
+    expect(ayuda).toContain("https://askedthrice.com");
+  });
+
+  it("ni la ayuda ni el README ni package.json ofrecen algo gratis que no existe", async () => {
+    const { readFileSync } = await import("node:fs");
+    const ayuda = await run(["--help"], { fetchImpl: fakeFetch() });
+    const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+
+    for (const texto of [ayuda, readme, pkg.description]) {
+      expect(texto).toMatch(/retired/i);
+      expect(texto).toContain("2026-10-29");
+      // "free" solo puede aparecer hablando de lo que se cerro.
+      for (const linea of texto.split("\n").filter((l) => /\bfree\b/i.test(l))) {
+        expect(linea).toMatch(/closed|retired/i);
+      }
+      for (const promesa of ["no account", "no API key", "npx askedthrice", "/hour", "per hour", "no paid tier", "mcp.askedthrice.com/mcp", "openapi.json"]) {
+        expect(texto).not.toContain(promesa);
+      }
+    }
+    // El aviso va arriba de todo en el README, no enterrado.
+    expect(readme.split("\n").slice(0, 4).join("\n")).toMatch(/retired/i);
   });
 
   it("--version imprime la version del paquete", async () => {

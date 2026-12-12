@@ -1,9 +1,10 @@
-// El CLI de askedthrice.com: medir desde una terminal o desde un script, sin
-// construir una integracion contra la API.
+// El CLI de askedthrice.com. RETIRADO: las herramientas gratis que envolvia
+// (/api/check, /api/tools/repeat, /api/audit) se cerraron el 29/10/2026 y
+// contestan 410. El producto es el escaneo pago del sitio.
 //
-// Envuelve los endpoints publicos que describe https://askedthrice.com/openapi.json.
-// Todos contestan sin cuenta, sin API key y sin cookie: no hay nada que
-// configurar y no hay credencial que guardar.
+// El codigo de los comandos queda como estaba: si se corre, imprime el error
+// de la API, que ya dice que la herramienta se retiro. No se publica una
+// version nueva ni se reabre nada desde aca.
 //
 // `--json` imprime la respuesta cruda de la API. Es lo que usa un agente o un
 // script; la salida legible es para una persona.
@@ -20,28 +21,32 @@ export const VERSION = JSON.parse(
   readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8"),
 ).version;
 
-const HELP = `askedthrice — measure whether AI assistants recommend a brand
+// La ayuda dice arriba de todo que el CLI esta retirado, para que nadie
+// (persona o agente) arme algo sobre comandos que ya no miden. Si un dia las
+// herramientas se reabren, este texto se revierte.
+const HELP = `askedthrice — RETIRED on 2026-10-29
 
-  Every command below is free and needs no account or API key. Measurements ask
-  the model APIs live, so they take seconds, not milliseconds.
+  This CLI is retired. The free measurements it wrapped were closed on
+  2026-10-29, so check, repeat and audit now fail with HTTP 410 ("gone"), and
+  map has no new audits to read. There is no newer version to upgrade to.
 
-Usage
+  The product is now the paid scan at https://askedthrice.com
+
+What the commands did (kept for reference; they no longer measure)
   askedthrice check <brand> [--category <text>]
-      Ask one model whether it knows the brand, and whether it names the brand
-      in a list for the category built from a prompt that never mentions it.
+      Asked one model whether it knew the brand, and whether it named the brand
+      in a list for the category built from a prompt that never mentioned it.
 
   askedthrice repeat <question> [--provider openai|gemini|anthropic]
-      Ask one buyer question five times and report what changed between runs.
-      This is the cheapest way to see that an AI recommendation is a distribution.
+      Asked one buyer question five times and reported what changed between runs.
 
   askedthrice audit <brand> --website <url> --category <text>
                             [--location <text>] [--language en|es]
-      The full free snapshot: crawls the site, asks several providers, repeats
-      each prompt. Returns an audit id. Takes 15 to 60 seconds.
+      Crawled the site, asked several providers and repeated each prompt.
+      Returned an audit id.
 
   askedthrice map <audit-id> [--start]
-      Read the buyer-question map of an audit. --start measures it if it has
-      not run yet.
+      Read the buyer-question map of an audit.
 
 Options
   --json            Print the raw API response instead of the readable form.
@@ -50,13 +55,7 @@ Options
   --version, -v     Print the version.
   --help, -h        Print this.
 
-Limits
-  Shared and per caller, because every measurement spends real money at the
-  model providers: check 6/hour and 20/day, repeat 3/hour, audit 6/hour and
-  40/day. A 429 carries a Retry-After and this CLI tells you how long to wait.
-
-Docs   https://askedthrice.com/developers
-Spec   https://askedthrice.com/openapi.json
+Site   https://askedthrice.com
 `;
 
 /**

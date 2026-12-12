@@ -1,7 +1,7 @@
 {
   "name": "askedthrice",
   "version": "0.1.0",
-  "description": "CLI for askedthrice.com: measure whether AI assistants actually recommend a brand, from live model answers. Free, no account, no API key.",
+  "description": "Retired CLI for askedthrice.com. The free measurements it wrapped were closed on 2026-10-29; the product is now the paid scan at askedthrice.com.",
   "license": "MIT",
   "type": "module",
   "bin": {
